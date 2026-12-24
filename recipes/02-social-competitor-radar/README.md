@@ -25,8 +25,8 @@ Budget example with 20 tweets and 8,000 input + 2,048 output tokens is $0.075456
 Inspect `out/02/dry-run/report.md` and match each ID to `evidence.json`. Example from synthetic data follows.
 
 > **X · P1**
-> 210 likes vs 32 on the unboxing
+> A handle that fits winter gloves · 210 likes
 > **Hypothesis** A glove makes the size visible.
-> **Test** Compare first-frame glove vs box using like rate after 24h.
+> **Test** Compare glove and box photos by like rate after 24h.
 
 Live files go under `out/02/live/`. The model sees at most four excerpts per source, 950 characters each. Review metrics against the evidence before drawing conclusions. Re-running live repeats the searches. For another language or brand, use `--out out/brand-b`. See [setup](../../README.md).

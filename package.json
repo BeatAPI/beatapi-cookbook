@@ -1,6 +1,10 @@
 {
   "name": "beatapi-cookbook",
   "private": true,
+  "keywords": [
+    "BeatAPI Cookbook", "AI Agent Workflows", "TypeScript & CLI Recipes",
+    "Multimodal Video & Image API", "Social Media Data API", "Multi-Model Cost Router"
+  ],
   "type": "module",
   "license": "MIT",
   "engines": {

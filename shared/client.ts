@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { rateTable, sampleRates, textCost, usd, type Catalog } from './pricing.ts'
+import { rateTable, sampleRates, usd, type Catalog } from './pricing.ts'
 
 const origin = 'https://api.beatapi.io'
 type Endpoint =
@@ -15,7 +15,7 @@ type Input = Record<string, unknown>
 type Contract = {
   reference: string
   readiness: string
-  execution: { executable: boolean; mode: string }
+  execution: { executable: boolean }
   pricing: { price_usd?: string; tiers?: { id: string; price_usd: string }[] }
 }
 export type Task = {
@@ -32,6 +32,10 @@ export type Preview = {
   request_id?: string
 }
 
+export function unwrap(reply: Preview & { data?: Preview }) {
+  return reply.items || reply.results ? reply : (reply.data ?? reply)
+}
+
 export function https(value: string) {
   const url = new URL(value)
   if (url.protocol !== 'https:' || url.username || url.password)
@@ -39,21 +43,17 @@ export function https(value: string) {
   return value
 }
 
-export function assertReady(contract: Contract, ref: string) {
-  if (
-    contract.reference !== ref ||
-    !['ready', 'runnable'].includes(contract.readiness) ||
-    !contract.execution.executable
-  )
+export function assertReady({ reference, readiness, execution }: Contract, ref: string) {
+  if (reference !== ref || !['ready', 'runnable'].includes(readiness) || !execution.executable)
     throw Error('Unavailable capability: ' + ref)
 }
 
 export async function api<T>(path: Endpoint, body?: Input): Promise<T> {
-  const headers = new Headers({ 'Content-Type': 'application/json' })
+  const headers = new Headers()
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (path === '/v1/capabilities/run') headers.set('Authorization', 'Bearer ' + key())
   const response = await fetch(origin + path, {
-    method: body ? 'POST' : 'GET',
-    body: JSON.stringify(body),
+    ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }),
     headers,
     redirect: 'error',
     signal: AbortSignal.timeout(90000),
@@ -95,14 +95,10 @@ export async function poll(
 }
 
 export function context(id: string, defaults: string[]) {
+  const flag = { type: 'boolean' } as const
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: {
-      'dry-run': { type: 'boolean' },
-      quote: { type: 'boolean' },
-      live: { type: 'boolean' },
-      out: { type: 'string' },
-    },
+    options: { 'dry-run': flag, quote: flag, live: flag, out: { type: 'string' } },
   })
   if ([values.live, values.quote, values['dry-run']].filter(Boolean).length > 1)
     throw Error('Choose one mode')
@@ -115,25 +111,29 @@ export function context(id: string, defaults: string[]) {
   const dir = join(values.out || 'out', id, mode)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const file = (name: string) => join(dir, name)
-  function save(name: string, value: unknown) {
+  const load = (name: string) => JSON.parse(readFileSync(file(name), 'utf8'))
+  const exclusive = { mode: 0o600, flag: 'wx' }
+  function init(name: string, data: unknown) {
+    if (!existsSync(file(name))) writeFileSync(file(name), JSON.stringify(data), exclusive)
+    return load(name)
+  }
+  function atomic(name: string, write: (tmp: string) => void) {
     const tmp = file(name + '.' + randomUUID())
-    writeFileSync(
-      tmp,
-      typeof value === 'string' || Buffer.isBuffer(value)
-        ? value
-        : JSON.stringify(value, null, 2) + '\n',
-      { mode: 0o600, flag: 'wx' },
-    )
-    renameSync(tmp, file(name))
+    try {
+      write(tmp)
+      renameSync(tmp, file(name))
+    } finally {
+      if (existsSync(tmp)) unlinkSync(tmp)
+    }
   }
-  function load(name: string) {
-    return JSON.parse(readFileSync(file(name), 'utf8'))
+  function save(name: string, value: unknown) {
+    const data = typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value, null, 2) + '\n'
+    atomic(name, (tmp) => writeFileSync(tmp, data, exclusive))
   }
-  if (values.live) {
-    if (!existsSync(file('inputs.json')))
-      writeFileSync(file('inputs.json'), JSON.stringify(args), { flag: 'wx', mode: 0o600 })
-    if (JSON.stringify(load('inputs.json')) !== JSON.stringify(args))
-      throw Error('Inputs changed. Use --out with a new directory.')
+  if (values.live && JSON.stringify(init('inputs.json', args)) !== JSON.stringify(args))
+    throw Error('Inputs changed. Use --out with a new directory.')
+  function requireLive(action: string) {
+    if (!values.live) throw Error(action + ' requires --live')
   }
 
   async function rates() {
@@ -147,39 +147,22 @@ export function context(id: string, defaults: string[]) {
     assertReady(data, reference)
     return usd(tier ? data.pricing.tiers?.find((t) => t.id === tier)?.price_usd : data.pricing.price_usd)
   }
-  async function discover(query: string, reference: string) {
-    if (dry) return
-    const { data } = await api<{ data: { data: { reference: string }[] } }>('/v1/capabilities/search', {
-      query,
-      limit: 5,
-    })
-    if (!data.data.some((c) => c.reference === reference))
-      throw Error('Search did not return ' + reference)
-  }
   function estimate(lines: Record<string, number>) {
-    const estimatedUSD = Number(
-      Object.values(lines)
-        .reduce((a, b) => a + usd(b), 0)
-        .toFixed(9),
-    )
-    const result = { mode, dir, estimatedUSD, lines }
+    const total = Object.values(lines).reduce((a, b) => a + usd(b), 0)
+    const result = { mode, dir, estimatedUSD: Number(total.toFixed(9)), lines }
     save('estimate.json', result)
     console.log(JSON.stringify(result))
     return mode !== 'quote'
   }
   async function read(reference: string, input: Input, mock: Preview, preview = false) {
     if (dry) return mock
-    if (!values.live) throw Error('Read requires --live')
-    const reply = await api<Preview & { data?: Preview }>('/v1/capabilities/run', {
-      reference,
-      input,
-      ...(preview && { view: 'preview', max_items: 4 }),
-    })
-    return reply.items || reply.results ? reply : (reply.data ?? reply)
+    requireLive('Read')
+    const view = preview ? { view: 'preview', max_items: 4 } : {}
+    return unwrap(await api('/v1/capabilities/run', { reference, input, ...view }))
   }
   async function chat(instructions: string, content: string, mock: string, model = 'gpt-6-luna') {
     if (dry) return mock
-    if (!values.live) throw Error('Chat requires --live')
+    requireLive('Chat')
     const { default: OpenAI } = await import('openai')
     const client = new OpenAI({ apiKey: key(), baseURL: origin + '/v1', maxRetries: 0, timeout: 90000 })
     const response = await client.chat.completions
@@ -191,16 +174,17 @@ export function context(id: string, defaults: string[]) {
         ],
         max_completion_tokens: 2048,
       })
-      .catch(() => {
-        throw Error('Chat request failed. Check usage before retrying.')
+      .catch((err) => {
+        const status = Number.isInteger(err?.status) ? ' HTTP ' + err.status : ''
+        throw Error('Chat request failed' + status + '. Check usage before retrying.')
       })
-    const answer = response.choices[0]?.message.content
-    if (!answer || response.choices[0].finish_reason === 'length')
+    const [choice] = response.choices
+    const answer = choice?.message.content?.trim()
+    if (!answer || choice.finish_reason === 'length')
       throw Error('Empty or truncated completion')
     save('tokens.json', response.usage ?? {})
-    return answer.trim()
+    return answer
   }
-  return { args, dir, file, save, load, dry, mode, rates, inspect, discover, estimate, read, chat }
+  return { args, file, save, load, init, atomic, dry, requireLive, rates, inspect, estimate, read, chat }
 }
 export type Context = ReturnType<typeof context>
-export { textCost }

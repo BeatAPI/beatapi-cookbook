@@ -24,14 +24,15 @@ test('only supported API routes and canonical documentation URLs', () => {
     '/v1/capabilities/run',
     '/v1/chat/completions',
   ])
+  const pages = new Set([
+    '', '/', '/docs', '/SKILL.md', '/dashboard/apikeys',
+    '/muse-video-2-api', '/seedance-2.6-api', '/nano-banana-3-api',
+  ].map((slug) => 'https://beatapi.io' + slug))
   const seen = new Set()
   for (const { path, body } of files) {
     assert.doesNotMatch(body, /docs\.beatapi\.io/i, path)
-    for (const [url] of body.matchAll(/https?:\/\/beatapi\.io\/[\w./-]*/g))
-      assert.ok(
-        ['https://beatapi.io/docs', 'https://beatapi.io/SKILL.md'].includes(url),
-        path + ' ' + url,
-      )
+    for (const [url] of body.matchAll(/https?:\/\/beatapi\.io[^\s<>"'`\])]*/gi))
+      assert.ok(pages.has(url), path + ' ' + url)
     for (const [endpoint] of body.matchAll(/\/v\d+\/[\w./-]+/g)) {
       assert.ok(allowed.has(endpoint), path + ' ' + endpoint)
       if (!path.startsWith('tests')) seen.add(endpoint)

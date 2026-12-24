@@ -38,7 +38,6 @@ export function textCost(rates: Record<string, number>, model: string, input: nu
 
 export type Catalog = {
   currency: string
-  checkedAt: string
   groups: { specs: { id: string; beatapiUsd: number }[] }[]
 }
 

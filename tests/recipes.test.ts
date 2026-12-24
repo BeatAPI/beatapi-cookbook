@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,7 +45,12 @@ for (const [id, file, price] of fixtures) {
     assert.equal(result.estimatedUSD, price)
     assert.ok(read(id + '/dry-run/' + file))
     if (id === '01') assert.equal(json('01/dry-run/script.json').length, 3)
-    if (id === '02') assert.equal(json('02/dry-run/evidence.json').coverage.length, 5)
+    if (id === '02') {
+      const { samples, coverage } = json('02/dry-run/evidence.json')
+      assert.equal(coverage.length, 5)
+      assert.equal(new Set(samples.map((s: { excerpt: string }) => s.excerpt)).size, 5)
+      assert.equal(new Set(read('02/dry-run/report.md').match(/^\*\*Test\*\* .+/gm)).size, 5)
+    }
     if (id === '03') assert.equal(json('03/dry-run/close.png.task.json').input.images.length, 3)
     if (id === '05') assert.ok(json('05/dry-run/handoff.json').untrustedExcerpt.length <= 400)
   })
@@ -72,26 +77,12 @@ test('poll respects server delay, task identity, failures, bounds and HTTPS', as
   const wait = async (ms: number) => {
     assert.equal(ms, 11000)
   }
-  await assert.rejects(
-    poll(queued, async () => queued, wait, 2),
-    /limit/,
-  )
-  await assert.rejects(
-    poll(queued, async () => ({ ...queued, id: 'other' }), wait),
-    /changed/,
-  )
-  await assert.rejects(
-    poll(queued, async () => ({ ...queued, status: 'failed' }), wait),
-    /failed/,
-  )
-  await assert.rejects(
-    poll(
-      queued,
-      async () => ({ ...queued, status: 'succeeded', output: { url: 'http://example.com' } }),
-      wait,
-    ),
-    /HTTPS/,
-  )
+  const check = (change: Partial<typeof queued> & { output?: { url: string } }) =>
+    poll(queued, async () => ({ ...queued, ...change }), wait, 2)
+  await assert.rejects(check({}), /limit/)
+  await assert.rejects(check({ id: 'other' }), /changed/)
+  await assert.rejects(check({ status: 'failed' }), /failed/)
+  await assert.rejects(check({ status: 'succeeded', output: { url: 'http://example.com' } }), /HTTPS/)
 })
 test('quote uses public endpoints only', () => {
   for (const args of [
@@ -113,6 +104,22 @@ test('mock live SDK, data previews, download and official CLI', () => {
   assert.equal(read('04/live/answer.txt').trim(), 'Harbor Blue')
   run(['05', '--live', 'https://example.com'])
   assert.match(json('05/live/handoff.json').untrustedExcerpt, /A handle/)
+})
+test('CLI reruns replace stable files and failures preserve results without leaking credentials', () => {
+  const args = ['05', '--live', 'https://example.com']
+  run(args)
+  const result = read('05/live/result.json')
+  assert.match(run(args, { BREAK_AUTH: '1' }, true), /Mock rejection/)
+  assert.equal(read('05/live/result.json'), result)
+  assert.deepEqual(readdirSync(join(out, '05/live')).sort(),
+    ['estimate.json', 'handoff.json', 'input.json', 'inputs.json', 'inspect.json', 'result.json', 'search.json'])
+  const guide = readFileSync('recipes/05-coding-agent-cli-workflow/README.md', 'utf8')
+  assert.deepEqual(json('05/dry-run/handoff.json'), JSON.parse(guide.split('```json')[1].split('```')[0]))
+})
+test('chat errors expose only HTTP status', () => {
+  const error = run(['04', '--live', 'text', 'compare mugs'], { BREAK_AUTH: '1' }, true)
+  assert.match(error, /HTTP 403/)
+  assert.doesNotMatch(error, /Mock rejection/)
 })
 test('ambiguous starts reuse one key, completed jobs resume by status only', () => {
   const args = ['03', '--live', 'https://example.com/a', 'https://example.com/b']

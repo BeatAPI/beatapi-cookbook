@@ -4,7 +4,7 @@ Run from the root after [setup](../../README.md). Every quote and live run begin
 
 ```sh
 node run.mjs 04 --dry-run text "Name a blue ceramic cup"
-python3 run.py 04 --quote image "Detailed blue ceramic cup"
+node run.mjs 04 --quote image "Detailed blue ceramic cup"
 # Paid. Export BEATAPI_API_KEY first.
 node run.mjs 04 --live text "Compare two packaging options for a ceramic cup"
 node run.mjs 04 --live image "Detailed blue ceramic cup" --out out/cup

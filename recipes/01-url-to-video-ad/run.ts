@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { context, https, textCost } from '../../shared/client.ts'
+import { context, https } from '../../shared/client.ts'
+import { textCost } from '../../shared/pricing.ts'
 import { render, video, videoTier } from '../../shared/media.ts'
 
 const ctx = context('01', ['https://example.com/mug'])

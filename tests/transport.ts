@@ -4,6 +4,8 @@ import { strict as assert } from 'node:assert'
 import { randomUUID } from 'node:crypto'
 import { sampleRates } from '../shared/pricing.ts'
 
+const wrapped = (data: unknown) => Response.json({ data })
+const rates = Object.entries(sampleRates)
 globalThis.fetch = async (target, options) => {
   const request = new Request(target, options)
   const url = new URL(request.url)
@@ -17,38 +19,30 @@ globalThis.fetch = async (target, options) => {
   const path = url.pathname
   assert.equal(auth, ['/v1/capabilities/run', '/v1/chat/completions'].includes(path))
   assert.equal(request.method, path === '/v1/pricing' ? 'GET' : 'POST')
+  assert.equal(request.headers.has('content-type'), request.method === 'POST')
+  if (auth && process.env.BREAK_AUTH)
+    return Response.json({ error: { message: 'Mock rejection ' + process.env.BEATAPI_API_KEY } }, { status: 403 })
   const body = request.body ? await request.json() : {}
   appendFileSync(process.env.LOG_FILE!, JSON.stringify({ path, body }) + '\n')
   const ref = body.reference
   switch (path) {
-    case '/v1/pricing':
-      return Response.json({
-        data: {
-          currency: 'USD',
-          groups: [
-            { specs: Object.entries(sampleRates).map(([id, beatapiUsd]) => ({ id, beatapiUsd })) },
-          ],
-        },
-      })
-    case '/v1/capabilities/search':
+    case '/v1/pricing': {
+      const specs = rates.map(([id, beatapiUsd]) => ({ id, beatapiUsd }))
+      return wrapped({ currency: 'USD', groups: [{ specs }] })
+    }
+    case '/v1/capabilities/search': {
       assert.ok(body.query)
-      return Response.json({
-        data: {
-          data: Object.keys(sampleRates)
-            .filter((r) => r.startsWith('data:'))
-            .map((reference) => ({ reference })),
-        },
-      })
+      const refs = Object.keys(sampleRates).filter((r) => r.startsWith('data:'))
+      return wrapped({ data: refs.map((reference) => ({ reference })) })
+    }
     case '/v1/capabilities/inspect':
-      return Response.json({
-        data: {
-          reference: ref,
-          readiness: 'runnable',
-          execution: { executable: true },
-          pricing: {
-            price_usd: sampleRates[ref],
-            tiers: Object.entries(sampleRates).map(([id, price_usd]) => ({ id, price_usd })),
-          },
+      return wrapped({
+        reference: ref,
+        readiness: 'runnable',
+        execution: { executable: true },
+        pricing: {
+          price_usd: sampleRates[ref],
+          tiers: rates.map(([id, price_usd]) => ({ id, price_usd })),
         },
       })
     case '/v1/chat/completions': {
@@ -66,13 +60,8 @@ globalThis.fetch = async (target, options) => {
     case '/v1/capabilities/run': {
       if (body.operation === 'status') {
         assert.equal(body.input, undefined)
-        return Response.json({
-          data: {
-            id: body.task_id,
-            status: 'succeeded',
-            output: { url: 'https://example.invalid/file' },
-          },
-        })
+        const output = { url: 'https://example.invalid/file' }
+        return wrapped({ id: body.task_id, status: 'succeeded', output })
       }
       assert.ok(body.input)
       if (ref.startsWith('data:')) {
@@ -86,7 +75,7 @@ globalThis.fetch = async (target, options) => {
       assert.equal(ref, 'model:' + body.input.model)
       assert.ok(body.idempotency_key)
       if (process.env.BREAK_START) return new Response('', { status: 503 })
-      return Response.json({ data: { id: randomUUID(), status: 'queued', poll_after_seconds: 1 } })
+      return wrapped({ id: randomUUID(), status: 'queued', poll_after_seconds: 1 })
     }
     default:
       throw Error('Unknown API route')

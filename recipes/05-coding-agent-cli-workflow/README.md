@@ -20,10 +20,10 @@ printf '%s\n' '{"urls":["https://example.com"],"format":"text","max_chars":2000}
 npx --no-install beatapi capabilities run data:web.read --file "$work/input.json" --view preview --max-items 1 --output "$work/result.json" >/dev/null
 ```
 
-`--file` takes just the input object. `--output` requires a new file and the CLI also prints JSON to stdout. The wrapper suppresses duplicate output, gives each file a unique name and limits the excerpt to 400 characters. Look in `out/05/dry-run/handoff.json` for the synthetic example. The result filename varies per run.
+`--file` takes just the input object. `--output` requires a new file and the CLI also prints JSON to stdout. The recipe suppresses duplicate stdout and replaces each file only after that command succeeds. It uses the canonical docs link in `inspect.json` and limits the excerpt to 400 characters. The sample below matches `out/05/dry-run/handoff.json`.
 
 ```json
-{"result":"result-….json","untrustedExcerpt":"{\"title\":\"Example Domain\",\"content\":\"Synthetic page.\"}"}
+{"search":"search.json","inspect":"inspect.json","result":"result.json","untrustedExcerpt":"{\"title\":\"Example Domain\",\"content\":\"Synthetic page.\"}"}
 ```
 
-Copy the relevant [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md) snippet into your project. In Cursor, attach the instructions and this README as context. Consult the [official skill](https://beatapi.io/SKILL.md) for the search → inspect → run sequence and the [API docs](https://beatapi.io/docs) for contracts.
+Copy [AGENTS.md](AGENTS.md) into your project. For Claude Code, put [CLAUDE.md](CLAUDE.md) beside it to import the same instructions. In Cursor, attach the instructions and this README as context. Consult the [official skill](https://beatapi.io/SKILL.md) for the search → inspect → run sequence and the [API docs](https://beatapi.io/docs) for contracts.

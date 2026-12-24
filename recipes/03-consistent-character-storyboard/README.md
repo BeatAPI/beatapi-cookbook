@@ -17,8 +17,10 @@ node run.mjs 03 --live "$FRONT_URL" "$SIDE_URL"
 
 The first two jobs request Nano Banana 1K PNGs. The third sends the two frames as `images` to Seedance Mini for eight seconds at 480p. Change the shared style and action prompts in [run.ts](run.ts) for another scene. Inspect markings and clothing at both endpoints. References guide consistency without guaranteeing it.
 
+If you want to try [Nano Banana 3](https://beatapi.io/nano-banana-3-api) for the two frames, inspect its reference image limits and 1K price before changing the model.
+
 The offline `out/03/dry-run/story.mp4.task.json` shows `images` ordered as `open.png`, then `close.png`. Live files land in `out/03/live/` alongside one journal per task.
 
 ## Resume without starting a second job
 
-Keep the same account and directory. Each stage records a different `idempotency_key` before submission. If a response is lost, repeat the exact command promptly. Unconfirmed submissions older than 23 hours stop for manual reconciliation. Once the journal contains an ID, the recipe sends only status requests for that job. It honors `poll_after_seconds`, stops at 90 polls and rejects failed tasks. Never discard the journal to recover from a timeout. Use a fresh `--out` only when you intend to pay for another run.
+Run one process per private output directory. Keep the same account and directory when resuming. Repeating synchronous reads or chat can incur new charges. Each stage records a different `idempotency_key` before submission. If a response is lost, repeat the exact command promptly. Unconfirmed submissions older than 23 hours stop for manual reconciliation. Once the journal contains an ID, the recipe sends only status requests for that job. It honors `poll_after_seconds`, stops at 90 polls and rejects failed tasks. Never discard the journal to recover from a timeout. Use a fresh `--out` only when you intend to pay for another run.

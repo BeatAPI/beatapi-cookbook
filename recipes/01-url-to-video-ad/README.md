@@ -19,4 +19,6 @@ Look in `out/01/dry-run/script.json` for the fixture.
 ["Reveal a cobalt mug", "Slide fingers through its wide handle", "Set it beside a notebook"]
 ```
 
-The video prompt assigns 0–2, 2–6 and 6–8 seconds. Live output includes `out/01/live/ad.mp4`, `script.json`, `ad.mp4.task.json`, `tokens.json` and `estimate.json`. The script is reused on resume. This workflow uses page text, so check product appearance against approved photos. Use [03](../03-consistent-character-storyboard/README.md) for image references.
+The video prompt assigns 0–2, 2–6 and 6–8 seconds. Live output includes `out/01/live/ad.mp4`, `inputs.json`, `script.json`, `ad.mp4.task.json`, `tokens.json` and `estimate.json`. The script is reused on resume. This workflow uses page text, so check product appearance against approved photos. Use [03](../03-consistent-character-storyboard/README.md) for image references.
+
+To adapt this ad for [Muse Video 2](https://beatapi.io/muse-video-2-api) or [Seedance 2.6](https://beatapi.io/seedance-2.6-api), inspect the new model and update both its input and price tier. The example above uses Seedance Mini.
