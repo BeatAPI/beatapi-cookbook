@@ -24,7 +24,7 @@ cat out/01/dry-run/ad.mp4.task.json
 The sample turns a mug description into three shots and an eight-second video request. Only live runs download media.
 
 ## Choose a recipe
-
+[GitBook guide: Keep a UGC spokesperson consistent across shots (recipe 03)](https://beatapi.gitbook.io/beatapi/use-cases/ai-ugc-spokesperson-api)
 | Workflow and output | BeatAPI calls | Estimated USD per live run |
 | --- | --- | ---: |
 | [01 · Product URL → ad](recipes/01-url-to-video-ad/README.md) · script + MP4 | Web Read → OpenAI SDK → Seedance Mini | $0.1383 |
